@@ -43,7 +43,7 @@ services:
     networks: [sentinel]
   intelligence:
     build: {context: ., dockerfile: services/intelligence/Dockerfile}
-    environment: {DATABASE_URL: "postgresql://sentinel:${POSTGRES_PASSWORD:-change-me-local}@db-intelligence:5432/intelligence_db"}
+    environment: {DATABASE_URL: "postgresql://sentinel:${POSTGRES_PASSWORD:-change-me-local}@db-intelligence:5432/intelligence_db", VIRUSTOTAL_API_KEY: "${VIRUSTOTAL_API_KEY:-}"}
     depends_on: {db-intelligence: {condition: service_healthy}}
     healthcheck: {test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8003/health')"], interval: 10s, timeout: 3s, retries: 10}
     networks: [sentinel]

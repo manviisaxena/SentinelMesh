@@ -5,6 +5,8 @@ from shared.db import init_db, execute, fetch_all, fetch_one
 from shared.messaging import publish, start_consumer
 from .rules import score_event
 logging.basicConfig(level=os.getenv("LOG_LEVEL","INFO"))
+logging.getLogger("pika").setLevel(logging.WARNING)
+logging.getLogger("httpx").setLevel(logging.WARNING)
 app=FastAPI(title="SentinelMesh Threat Detection",version="1.0.0")
 INTELLIGENCE_URL=os.getenv("INTELLIGENCE_URL","http://intelligence:8003")
 breaker=pybreaker.CircuitBreaker(fail_max=3, reset_timeout=10, name="intelligence")

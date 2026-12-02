@@ -1,4 +1,7 @@
+import logging
 from fastapi import FastAPI, HTTPException
+logging.basicConfig(level="INFO")
+logging.getLogger("pika").setLevel(logging.WARNING)
 from pydantic import BaseModel, Field
 from shared.db import init_db, execute, fetch_all
 from shared.messaging import start_consumer
