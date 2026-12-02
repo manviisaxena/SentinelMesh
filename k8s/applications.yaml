@@ -26,29 +26,20 @@ spec:
     spec:
       containers:
       - name: ingestion
-        image: YOUR_DOCKERHUB_USER/sentinelmesh-ingestion:1.0.0
+        image: nooriegarg/sentinelmesh-ingestion:1.0.0
         ports:
         - containerPort: 8001
         env:
-        - name: PGHOST
-          value: db-ingestion
-        - name: PGDATABASE
-          value: ingestion_db
-        - name: PGUSER
+        - name: POSTGRES_USER
           valueFrom:
             secretKeyRef:
               name: sentinel-secrets
               key: POSTGRES_USER
-        - name: PGPASSWORD
+        - name: POSTGRES_PASSWORD
           valueFrom:
             secretKeyRef:
               name: sentinel-secrets
               key: POSTGRES_PASSWORD
-        - name: RABBITMQ_HOST
-          valueFrom:
-            configMapKeyRef:
-              name: sentinel-config
-              key: RABBITMQ_HOST
         - name: RABBITMQ_USER
           valueFrom:
             secretKeyRef:
@@ -59,6 +50,10 @@ spec:
             secretKeyRef:
               name: sentinel-secrets
               key: RABBITMQ_PASSWORD
+        - name: DATABASE_URL
+          value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@db-ingestion:5432/ingestion_db
+        - name: AMQP_URL
+          value: amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq:5672/%2F
         resources:
           requests:
             cpu: 100m
@@ -107,29 +102,20 @@ spec:
     spec:
       containers:
       - name: detection
-        image: YOUR_DOCKERHUB_USER/sentinelmesh-detection:1.0.0
+        image: nooriegarg/sentinelmesh-detection:1.0.0
         ports:
         - containerPort: 8002
         env:
-        - name: PGHOST
-          value: db-detection
-        - name: PGDATABASE
-          value: detection_db
-        - name: PGUSER
+        - name: POSTGRES_USER
           valueFrom:
             secretKeyRef:
               name: sentinel-secrets
               key: POSTGRES_USER
-        - name: PGPASSWORD
+        - name: POSTGRES_PASSWORD
           valueFrom:
             secretKeyRef:
               name: sentinel-secrets
               key: POSTGRES_PASSWORD
-        - name: RABBITMQ_HOST
-          valueFrom:
-            configMapKeyRef:
-              name: sentinel-config
-              key: RABBITMQ_HOST
         - name: RABBITMQ_USER
           valueFrom:
             secretKeyRef:
@@ -140,6 +126,10 @@ spec:
             secretKeyRef:
               name: sentinel-secrets
               key: RABBITMQ_PASSWORD
+        - name: DATABASE_URL
+          value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@db-detection:5432/detection_db
+        - name: AMQP_URL
+          value: amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq:5672/%2F
         - name: INTELLIGENCE_URL
           valueFrom:
             configMapKeyRef:
@@ -193,24 +183,27 @@ spec:
     spec:
       containers:
       - name: intelligence
-        image: YOUR_DOCKERHUB_USER/sentinelmesh-intelligence:1.0.0
+        image: nooriegarg/sentinelmesh-intelligence:1.0.0
         ports:
         - containerPort: 8003
         env:
-        - name: PGHOST
-          value: db-intelligence
-        - name: PGDATABASE
-          value: intelligence_db
-        - name: PGUSER
+        - name: POSTGRES_USER
           valueFrom:
             secretKeyRef:
               name: sentinel-secrets
               key: POSTGRES_USER
-        - name: PGPASSWORD
+        - name: POSTGRES_PASSWORD
           valueFrom:
             secretKeyRef:
               name: sentinel-secrets
               key: POSTGRES_PASSWORD
+        - name: DATABASE_URL
+          value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@db-intelligence:5432/intelligence_db
+        - name: VIRUSTOTAL_API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: sentinel-secrets
+              key: VIRUSTOTAL_API_KEY
         resources:
           requests:
             cpu: 100m
@@ -259,29 +252,20 @@ spec:
     spec:
       containers:
       - name: incident
-        image: YOUR_DOCKERHUB_USER/sentinelmesh-incident:1.0.0
+        image: nooriegarg/sentinelmesh-incident:1.0.0
         ports:
         - containerPort: 8004
         env:
-        - name: PGHOST
-          value: db-incident
-        - name: PGDATABASE
-          value: incident_db
-        - name: PGUSER
+        - name: POSTGRES_USER
           valueFrom:
             secretKeyRef:
               name: sentinel-secrets
               key: POSTGRES_USER
-        - name: PGPASSWORD
+        - name: POSTGRES_PASSWORD
           valueFrom:
             secretKeyRef:
               name: sentinel-secrets
               key: POSTGRES_PASSWORD
-        - name: RABBITMQ_HOST
-          valueFrom:
-            configMapKeyRef:
-              name: sentinel-config
-              key: RABBITMQ_HOST
         - name: RABBITMQ_USER
           valueFrom:
             secretKeyRef:
@@ -292,6 +276,10 @@ spec:
             secretKeyRef:
               name: sentinel-secrets
               key: RABBITMQ_PASSWORD
+        - name: DATABASE_URL
+          value: postgresql://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@db-incident:5432/incident_db
+        - name: AMQP_URL
+          value: amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq:5672/%2F
         resources:
           requests:
             cpu: 100m
