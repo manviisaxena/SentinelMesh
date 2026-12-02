@@ -14,3 +14,4 @@ stringData:
   POSTGRES_PASSWORD: replace-this-password
   RABBITMQ_USER: sentinel
   RABBITMQ_PASSWORD: replace-this-password
+  VIRUSTOTAL_API_KEY: ""
