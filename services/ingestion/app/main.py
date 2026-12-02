@@ -5,6 +5,7 @@ from pydantic import BaseModel, Field
 from shared.db import init_db, execute, fetch_all
 from shared.messaging import publish
 logging.basicConfig(level=os.getenv("LOG_LEVEL", "INFO"))
+logging.getLogger("pika").setLevel(logging.WARNING)
 app = FastAPI(title="SentinelMesh Log Ingestion", version="1.0.0")
 
 class LogInput(BaseModel):
