@@ -70,6 +70,7 @@ spec:
   template:
     metadata: {labels: {app: gateway}}
     spec:
+      serviceAccountName: demo-controller
       volumes:
       - name: nginx-logs
         emptyDir: {}
@@ -78,7 +79,7 @@ spec:
           name: log-watcher-script
       containers:
       - name: nginx
-        image: nooriegarg/sentinelmesh-gateway:1.0.2
+        image: nooriegarg/sentinelmesh-gateway:1.0.6
         ports: [{containerPort: 80}]
         volumeMounts:
         - name: nginx-logs
@@ -97,6 +98,12 @@ spec:
         resources:
           requests: {cpu: 50m, memory: 32Mi}
           limits: {cpu: 100m, memory: 64Mi}
+      - name: demo-controller
+        image: nooriegarg/sentinelmesh-demo-controller:1.0.0
+        ports: [{containerPort: 8005}]
+        resources:
+          requests: {cpu: 50m, memory: 64Mi}
+          limits: {cpu: 100m, memory: 128Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -114,7 +121,7 @@ spec:
     spec:
       containers:
       - name: frontend
-        image: nooriegarg/sentinelmesh-frontend:1.0.3
+        image: nooriegarg/sentinelmesh-frontend:1.0.8
         ports: [{containerPort: 80}]
         resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 250m, memory: 128Mi}}
         readinessProbe: {httpGet: {path: /, port: 80}, initialDelaySeconds: 5, periodSeconds: 5}

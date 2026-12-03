@@ -14,7 +14,10 @@ def startup():
     init_db(["""CREATE TABLE IF NOT EXISTS incidents (id BIGSERIAL PRIMARY KEY, threat_id BIGINT UNIQUE NOT NULL, source_ip TEXT NOT NULL, risk_score INTEGER NOT NULL, severity TEXT NOT NULL, reasons TEXT NOT NULL, username TEXT, status TEXT NOT NULL DEFAULT 'open', created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW())"""])
     start_consumer("incident.threat.detected","threat.detected",create_incident)
 @app.get("/health")
-def health(): return {"status":"ok","service":"incident"}
+def health():
+    from shared.db import fetch_one
+    counts = fetch_one("SELECT COUNT(*) AS total, COUNT(*) FILTER (WHERE status='open') AS open FROM incidents") or {}
+    return {"status":"ok","service":"incident","total_incidents":counts.get("total",0),"open_incidents":counts.get("open",0)}
 @app.get("/api/incidents")
 def incidents(limit:int=50):
     return [dict(r) for r in fetch_all("SELECT * FROM incidents ORDER BY created_at DESC LIMIT %s",(max(1,min(limit,200)),))]
