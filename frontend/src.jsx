@@ -22,10 +22,10 @@ function App(){
   <section className="panel simulate"><div><span className="eyebrow">SAFE TEST INPUT</span><h2>Generate a synthetic event</h2><p>Send a failed-login event into the pipeline. Repeat five times from one IP to exercise the brute-force rule.</p></div><div className="form"><input value={ip} onChange={e=>setIp(e.target.value)} aria-label="Source IP"/><button onClick={sample}>Send test event</button></div></section>
   {notice&&<p className="notice">{notice}</p>}
   <div className="columns">
-    <section className="panel"><PanelTitle title="Recent threat signals" subtitle="Rule-based risk scoring"/><Rows rows={threats} empty="No threat signals yet." fields={['source_ip','severity','risk_score','enrichment_status']}/></section>
-    <section className="panel"><PanelTitle title="Incident queue" subtitle="Click any row for full details"/><IncidentRows rows={incidents} onStatusChange={handleStatusChange} onSelect={setSelected}/></section>
+    <section className="panel"><PanelTitle title="Recent threat signals" subtitle="Grouped by source IP — click to expand"/><ThreatRows rows={threats} empty="No threat signals yet."/></section>
+    <section className="panel"><PanelTitle title="Incident queue" subtitle="Grouped by attack campaign — click to expand"/><IncidentRows rows={incidents} onStatusChange={handleStatusChange} onSelect={setSelected}/></section>
   </div>
-  <section className="panel"><PanelTitle title="Recent security events" subtitle="Latest accepted log records"/><Rows rows={logs} empty="No events received yet." fields={['source_ip','username','event_type']}/></section>
+  <section className="panel"><PanelTitle title="Recent security events" subtitle="Grouped by event type — click to expand"/><EventRows rows={logs} empty="No events received yet."/></section>
   <footer>SentinelMesh · Educational prototype · Synthetic data only · {busy?'Refreshing…':'Auto-refresh every 8 seconds'}</footer>
   {selected&&<IncidentModal incident={incidents.find(x=>x.id===selected.id)||selected} threat={linkedThreat} onClose={()=>setSelected(null)} onStatusChange={handleStatusChange}/>}
   </main>;
@@ -35,7 +35,112 @@ function Metric({icon,label,value}){return <div className="metric"><div classNam
 function PanelTitle({title,subtitle}){return <div className="paneltitle"><div><h2>{title}</h2><small>{subtitle}</small></div><span className="live">● LIVE</span></div>}
 function Rows({rows,empty,fields}){return !rows.length?<p className="empty">{empty}</p>:<div className="tablewrap"><table><thead><tr>{fields.map(f=><th key={f}>{f.replace('_',' ')}</th>)}</tr></thead><tbody>{rows.map((r,i)=><tr key={r.id||i}>{fields.map(f=><td key={f}>{f==='severity'||f==='status'?<span className={'tag '+String(r[f]||'').toLowerCase()}>{r[f]}</span>:String(r[f]??'—')}</td>)}</tr>)}</tbody></table></div>}
 
+function ThreatRows({rows,empty}){
+  const[expanded,setExpanded]=useState(new Set());
+  function toggle(ip){setExpanded(prev=>{const n=new Set(prev);n.has(ip)?n.delete(ip):n.add(ip);return n;});}
+  if(!rows.length)return <p className="empty">{empty}</p>;
+  // group by source_ip
+  const map=new Map();
+  for(const r of rows){
+    if(!map.has(r.source_ip))map.set(r.source_ip,{ip:r.source_ip,items:[],maxScore:0,worstSev:'low',enrichment:r.enrichment_status});
+    const g=map.get(r.source_ip);
+    g.items.push(r);
+    if(r.risk_score>g.maxScore){g.maxScore=r.risk_score;g.worstSev=r.severity;g.enrichment=r.enrichment_status;}
+  }
+  const groups=[...map.values()].sort((a,b)=>b.maxScore-a.maxScore);
+  return <div className="tablewrap"><table><thead><tr><th>source ip</th><th>signals</th><th>severity</th><th>max score</th><th>enrichment</th></tr></thead><tbody>
+    {groups.map(g=>{
+      const isOpen=expanded.has(g.ip);
+      return <React.Fragment key={g.ip}>
+        <tr className="incident-row campaign-row" onClick={()=>toggle(g.ip)} title="Click to expand">
+          <td><span className="campaign-name">{isOpen?'▾':'▸'} {g.ip}</span></td>
+          <td><span className="count-badge">{g.items.length}</span></td>
+          <td><span className={'tag '+String(g.worstSev||'').toLowerCase()}>{g.worstSev}</span></td>
+          <td><strong>{g.maxScore}</strong></td>
+          <td><span style={{color:'#8292a8',fontSize:'11px'}}>{g.enrichment}</span></td>
+        </tr>
+        {isOpen&&g.items.map((r,i)=><tr key={r.id||i} className="sub-row">
+          <td style={{paddingLeft:'24px',color:'#94a3b8'}}>↳ {r.event_type||'—'}</td>
+          <td></td>
+          <td><span className={'tag '+String(r.severity||'').toLowerCase()}>{r.severity}</span></td>
+          <td><strong>{r.risk_score}</strong></td>
+          <td><span style={{color:'#8292a8',fontSize:'11px'}}>{r.enrichment_status}</span></td>
+        </tr>)}
+      </React.Fragment>;
+    })}
+  </tbody></table></div>;
+}
+
+function EventRows({rows,empty}){
+  const[expanded,setExpanded]=useState(new Set());
+  function toggle(et){setExpanded(prev=>{const n=new Set(prev);n.has(et)?n.delete(et):n.add(et);return n;});}
+  if(!rows.length)return <p className="empty">{empty}</p>;
+  const EVENT_LABEL={login_failed:'Login Failures',access_denied:'Access Denied',other:'Recon / Path Scan'};
+  const map=new Map();
+  for(const r of rows){
+    const et=r.event_type||'other';
+    if(!map.has(et))map.set(et,{et,label:EVENT_LABEL[et]||et,items:[],ips:new Set()});
+    const g=map.get(et);
+    g.items.push(r);
+    g.ips.add(r.source_ip);
+  }
+  const groups=[...map.values()].sort((a,b)=>b.items.length-a.items.length);
+  return <div className="tablewrap"><table><thead><tr><th>event type</th><th>events</th><th>unique ips</th><th>latest ip</th></tr></thead><tbody>
+    {groups.map(g=>{
+      const isOpen=expanded.has(g.et);
+      const latest=g.items[0];
+      return <React.Fragment key={g.et}>
+        <tr className="incident-row campaign-row" onClick={()=>toggle(g.et)} title="Click to expand">
+          <td><span className="campaign-name">{isOpen?'▾':'▸'} {g.label}</span></td>
+          <td><span className="count-badge">{g.items.length}</span></td>
+          <td><span className="count-badge">{g.ips.size}</span></td>
+          <td style={{color:'#8292a8',fontSize:'11px'}}>{latest?.source_ip||'—'}</td>
+        </tr>
+        {isOpen&&g.items.slice(0,10).map((r,i)=><tr key={r.id||i} className="sub-row">
+          <td style={{paddingLeft:'24px',color:'#94a3b8'}}>↳ {r.source_ip}</td>
+          <td style={{color:'#8292a8',fontSize:'11px'}}>{r.username||'—'}</td>
+          <td></td>
+          <td style={{color:'#8292a8',fontSize:'11px',maxWidth:'200px',overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{r.message||'—'}</td>
+        </tr>)}
+        {isOpen&&g.items.length>10&&<tr className="sub-row"><td colSpan={4} style={{paddingLeft:'24px',color:'#5a6a7e',fontSize:'11px'}}>… and {g.items.length-10} more</td></tr>}
+      </React.Fragment>;
+    })}
+  </tbody></table></div>;
+}
+
+function groupIncidents(rows){
+  // Group by dominant reason + 10-minute time bucket
+  const CAMPAIGN_LABEL={
+    possible_brute_force:'API Brute Force',sustained_brute_force:'API Brute Force',
+    repeated_access_denied:'Credential Attack',recon_probe:'Recon / Path Scan',
+    high_ip_reputation_score:'Known Threat Actor',failed_login:'Login Brute Force',
+  };
+  function campaignKey(inc){
+    const rs=(inc.reasons||'').split(',').map(r=>r.trim()).filter(Boolean);
+    for(const r of rs){if(CAMPAIGN_LABEL[r])return CAMPAIGN_LABEL[r];}
+    return 'Unknown Activity';
+  }
+  function bucket(ts){return Math.floor(new Date(ts).getTime()/(10*60*1000));}
+  const map=new Map();
+  for(const inc of rows){
+    const key=campaignKey(inc)+'|'+bucket(inc.created_at);
+    if(!map.has(key))map.set(key,{campaign:campaignKey(inc),items:[],maxScore:0,worstSev:'low',statuses:new Set(),firstAt:inc.created_at});
+    const g=map.get(key);
+    g.items.push(inc);
+    if(inc.risk_score>g.maxScore){g.maxScore=inc.risk_score;g.worstSev=inc.severity;}
+    g.statuses.add(inc.status);
+  }
+  return [...map.values()].sort((a,b)=>new Date(b.firstAt)-new Date(a.firstAt));
+}
+
+function groupStatus(statuses){
+  if(statuses.has('open'))return 'open';
+  if(statuses.has('acknowledged'))return 'acknowledged';
+  return 'resolved';
+}
+
 function IncidentRows({rows,onStatusChange,onSelect}){
+  const[expanded,setExpanded]=useState(new Set());
   const[busy,setBusy]=useState(null);
   async function patch(e,id,status){
     e.stopPropagation();setBusy(id);
@@ -43,19 +148,38 @@ function IncidentRows({rows,onStatusChange,onSelect}){
     catch(err){}
     finally{setBusy(null);onStatusChange();}
   }
-  if(!rows.length)return <p className="empty">No incidents raised yet. Send 5+ failed logins from the same IP to trigger one.</p>;
-  return <div className="tablewrap"><table><thead><tr><th>source ip</th><th>severity</th><th>risk score</th><th>status</th><th>action</th></tr></thead><tbody>
-    {rows.map((r,i)=><tr key={r.id||i} className="incident-row" onClick={()=>onSelect(r)} title="Click for full details">
-      <td>{r.source_ip}</td>
-      <td><span className={'tag '+String(r.severity||'').toLowerCase()}>{r.severity}</span></td>
-      <td><strong>{r.risk_score}</strong></td>
-      <td><span className={'tag '+String(r.status||'').toLowerCase()}>{r.status==='open'?'🔴 Open':r.status==='acknowledged'?'🟡 Investigating':'✅ Resolved'}</span></td>
-      <td className="actions">
-        {r.status==='open'&&<button className="act-btn ack" disabled={busy===r.id} onClick={e=>patch(e,r.id,'acknowledged')}>Acknowledge →</button>}
-        {r.status==='acknowledged'&&<button className="act-btn res" disabled={busy===r.id} onClick={e=>patch(e,r.id,'resolved')}>Mark Resolved →</button>}
-        {r.status==='resolved'&&<span className="resolved-label">— closed</span>}
-      </td>
-    </tr>)}
+  function toggle(key){setExpanded(prev=>{const n=new Set(prev);n.has(key)?n.delete(key):n.add(key);return n;});}
+  if(!rows.length)return <p className="empty">No incidents raised yet. Run an attack simulation to trigger one.</p>;
+  const groups=groupIncidents(rows);
+  return <div className="tablewrap"><table><thead><tr><th>campaign</th><th>ips</th><th>severity</th><th>max score</th><th>status</th><th>action</th></tr></thead><tbody>
+    {groups.map((g,gi)=>{
+      const key=g.campaign+'|'+gi;
+      const isOpen=expanded.has(key);
+      const st=groupStatus(g.statuses);
+      const sevCls=String(g.worstSev||'').toLowerCase();
+      return <React.Fragment key={key}>
+        <tr className="incident-row campaign-row" onClick={()=>toggle(key)} title="Click to expand">
+          <td><span className="campaign-name">{isOpen?'▾':'▸'} {g.campaign}</span></td>
+          <td><span className="count-badge">{g.items.length} IP{g.items.length>1?'s':''}</span></td>
+          <td><span className={'tag '+sevCls}>{g.worstSev}</span></td>
+          <td><strong>{g.maxScore}</strong></td>
+          <td><span className={'tag '+st}>{st==='open'?'🔴 Open':st==='acknowledged'?'🟡 Investigating':'✅ Resolved'}</span></td>
+          <td className="actions"><span style={{color:'#8292a8',fontSize:'10px'}}>{isOpen?'collapse':'expand'}</span></td>
+        </tr>
+        {isOpen&&g.items.map((r,i)=><tr key={r.id||i} className="incident-row sub-row" onClick={()=>onSelect(r)} title="Click for full details">
+          <td style={{paddingLeft:'24px',color:'#94a3b8'}}>↳ {r.source_ip}</td>
+          <td></td>
+          <td><span className={'tag '+String(r.severity||'').toLowerCase()}>{r.severity}</span></td>
+          <td><strong>{r.risk_score}</strong></td>
+          <td><span className={'tag '+String(r.status||'').toLowerCase()}>{r.status==='open'?'🔴 Open':r.status==='acknowledged'?'🟡 Investigating':'✅ Resolved'}</span></td>
+          <td className="actions">
+            {r.status==='open'&&<button className="act-btn ack" disabled={busy===r.id} onClick={e=>patch(e,r.id,'acknowledged')}>Ack →</button>}
+            {r.status==='acknowledged'&&<button className="act-btn res" disabled={busy===r.id} onClick={e=>patch(e,r.id,'resolved')}>Resolve →</button>}
+            {r.status==='resolved'&&<span className="resolved-label">— closed</span>}
+          </td>
+        </tr>)}
+      </React.Fragment>;
+    })}
   </tbody></table></div>;
 }
 
