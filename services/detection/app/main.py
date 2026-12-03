@@ -28,7 +28,7 @@ def enrich(ip):
 
 def process_event(event):
     ip=event.get("source_ip","unknown")
-    if event.get("event_type")=="login_failed":
+    if event.get("event_type") in ("login_failed", "access_denied", "other"):
         execute("INSERT INTO login_attempts(source_ip,event_id) VALUES(%s,%s) ON CONFLICT(event_id) DO NOTHING",(ip,event.get("id")))
         recent=fetch_one("SELECT COUNT(*) AS n FROM login_attempts WHERE source_ip=%s AND created_at > NOW() - INTERVAL '10 minutes'",(ip,))
         count=(recent or {}).get("n",1)

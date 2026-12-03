@@ -64,7 +64,7 @@ def startup():
 
 @app.get("/health")
 def health():
-    return {"status":"ok","service":"intelligence","virustotal_enabled":bool(VT_KEY)}
+    return {"status":"ok","service":"intelligence","vt_configured":bool(VT_KEY),"circuit_breaker":"n/a"}
 
 @app.get("/api/intelligence/ip/{ip}")
 def lookup(ip:str):
