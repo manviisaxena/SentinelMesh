@@ -20,7 +20,19 @@ def startup():
     init_db(["""CREATE TABLE IF NOT EXISTS logs (id TEXT PRIMARY KEY, source_ip TEXT NOT NULL, username TEXT NOT NULL, event_type TEXT NOT NULL, message TEXT NOT NULL, event_time TIMESTAMPTZ NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW())"""])
 
 @app.get("/health")
-def health(): return {"status":"ok", "service":"ingestion"}
+def health():
+    depth = None
+    try:
+        import httpx, os
+        rmq_host = os.getenv("RABBITMQ_HOST", "rabbitmq")
+        r = httpx.get(f"http://{rmq_host}:15672/api/queues/%2F/detection.log.received",
+                      auth=("guest", "guest"), timeout=2.0)
+        if r.status_code == 200:
+            depth = r.json().get("messages", 0)
+    except Exception:
+        pass
+    result = {"status": "ok", "service": "ingestion", "queue_depth": depth}
+    return result
 
 @app.post("/api/logs", status_code=202)
 def create_log(item: LogInput):
