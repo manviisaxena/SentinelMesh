@@ -1,4 +1,62 @@
 apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: log-watcher-script
+data:
+  log-watcher.py: |
+    import re, time, json, urllib.request, urllib.error, os
+    LOG_PATH   = "/var/log/nginx/access.log"
+    INGEST_URL = "http://ingestion:8001/api/logs"
+    DEDUP_SECS = 0.5
+    POLL_SLEEP = 0.1
+    LINE_RE = re.compile(r'"[A-Z]+ (\S+) HTTP/[\d.]+" (\d{3}) .*xff="([^"]*)"')
+    STATUS_MAP = {
+        "401": ("access_denied", "Unauthorized API access attempt detected by NGINX log watcher"),
+        "404": ("other",         "Recon/path-scan attempt — unknown endpoint probed"),
+    }
+    def wait_for_file(path):
+        while not os.path.exists(path):
+            print(f"[log-watcher] waiting for {path} ...", flush=True)
+            time.sleep(1)
+    def post_event(ip, event_type, message):
+        payload = json.dumps({"source_ip": ip, "event_type": event_type, "username": "unknown", "message": message}).encode()
+        req = urllib.request.Request(INGEST_URL, data=payload, headers={"Content-Type": "application/json"}, method="POST")
+        try:
+            with urllib.request.urlopen(req, timeout=3) as resp:
+                print(f"[log-watcher] {event_type} from {ip} → ingestion HTTP {resp.status}", flush=True)
+        except Exception as exc:
+            print(f"[log-watcher] post failed for {ip}: {exc}", flush=True)
+    def main():
+        wait_for_file(LOG_PATH)
+        last_seen = {}
+        with open(LOG_PATH) as fh:
+            fh.seek(0, 2)
+            print("[log-watcher] tailing", LOG_PATH, flush=True)
+            while True:
+                line = fh.readline()
+                if not line:
+                    time.sleep(POLL_SLEEP)
+                    continue
+                m = LINE_RE.search(line)
+                if not m:
+                    continue
+                path, status, xff = m.group(1), m.group(2), m.group(3).strip()
+                if status not in STATUS_MAP or not xff or xff == "-":
+                    continue
+                if path == "/health":
+                    continue
+                ip = xff.split(",")[0].strip()
+                now = time.monotonic()
+                key = f"{ip}:{status}"
+                if now - last_seen.get(key, 0) < DEDUP_SECS:
+                    continue
+                last_seen[key] = now
+                event_type, message = STATUS_MAP[status]
+                post_event(ip, event_type, f"{message}: {path}")
+    if __name__ == "__main__":
+        main()
+---
+apiVersion: v1
 kind: Service
 metadata: {name: gateway}
 spec: {type: NodePort, selector: {app: gateway}, ports: [{port: 80, targetPort: 80, nodePort: 30080}]}
@@ -12,13 +70,33 @@ spec:
   template:
     metadata: {labels: {app: gateway}}
     spec:
+      volumes:
+      - name: nginx-logs
+        emptyDir: {}
+      - name: log-watcher-script
+        configMap:
+          name: log-watcher-script
       containers:
       - name: nginx
-        image: nooriegarg/sentinelmesh-gateway:1.0.0
+        image: nooriegarg/sentinelmesh-gateway:1.0.2
         ports: [{containerPort: 80}]
+        volumeMounts:
+        - name: nginx-logs
+          mountPath: /var/log/nginx
         readinessProbe: {httpGet: {path: /health, port: 80}, initialDelaySeconds: 5, periodSeconds: 5}
         livenessProbe: {httpGet: {path: /health, port: 80}, initialDelaySeconds: 10, periodSeconds: 10}
         resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 250m, memory: 128Mi}}
+      - name: log-watcher
+        image: python:3.12-slim
+        command: ["python", "/scripts/log-watcher.py"]
+        volumeMounts:
+        - name: nginx-logs
+          mountPath: /var/log/nginx
+        - name: log-watcher-script
+          mountPath: /scripts
+        resources:
+          requests: {cpu: 50m, memory: 32Mi}
+          limits: {cpu: 100m, memory: 64Mi}
 ---
 apiVersion: v1
 kind: Service
@@ -36,7 +114,7 @@ spec:
     spec:
       containers:
       - name: frontend
-        image: nooriegarg/sentinelmesh-frontend:1.0.0
+        image: nooriegarg/sentinelmesh-frontend:1.0.3
         ports: [{containerPort: 80}]
         resources: {requests: {cpu: 50m, memory: 64Mi}, limits: {cpu: 250m, memory: 128Mi}}
         readinessProbe: {httpGet: {path: /, port: 80}, initialDelaySeconds: 5, periodSeconds: 5}
