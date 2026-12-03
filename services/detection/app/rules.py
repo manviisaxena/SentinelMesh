@@ -5,12 +5,14 @@ def score_event(event, recent_failures=1, reputation=0):
     score=0; reasons=[]
     if event.get("event_type")=="login_failed":
         score += 15; reasons.append("failed_login")
+    if event.get("event_type")=="access_denied":
+        score += 20; reasons.append("repeated_access_denied")
+    if event.get("event_type")=="other":
+        score += 10; reasons.append("recon_probe")
     if recent_failures >= 5:
         score += 55; reasons.append("possible_brute_force")
     if recent_failures >= 10:
         score += 15; reasons.append("sustained_brute_force")
-    if event.get("event_type")=="access_denied":
-        score += 20; reasons.append("repeated_access_denied")
     if reputation >= 50:
         score += min(35, reputation//3); reasons.append("high_ip_reputation_score")
     score=min(100,score)
