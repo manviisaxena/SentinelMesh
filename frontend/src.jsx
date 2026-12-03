@@ -1,4 +1,4 @@
-import React,{useEffect,useState} from 'react';import{createRoot}from'react-dom/client';import{Shield,Activity,AlertTriangle,Radio,RefreshCw,X,Clock,User,Server,AlertCircle,CheckCircle,Search}from'lucide-react';import'./style.css';
+import React,{useEffect,useState} from 'react';import{createRoot}from'react-dom/client';import{Shield,Activity,AlertTriangle,Radio,RefreshCw,X,Clock,User,Server,AlertCircle,CheckCircle,Search,HeartPulse}from'lucide-react';import'./style.css';
 
 const API_KEY='sentinel-demo-key-2026';
 const apiFetch=(url,opts={})=>fetch(url,{...opts,headers:{'X-Api-Key':API_KEY,'Content-Type':'application/json',...(opts.headers||{})}});
@@ -12,19 +12,17 @@ function App(){
   async function sample(){try{const r=await apiFetch('/api/logs',{method:'POST',body:JSON.stringify({source_ip:ip,username:'admin',event_type:'login_failed',message:'Dashboard-generated simulated failed login'})});if(!r.ok)throw Error();setNotice('Synthetic event submitted. Detection is asynchronous; refresh in a moment.');setTimeout(load,1200)}catch(e){setNotice('Could not submit event. Check gateway and service health.')}}
   useEffect(()=>{load();const t=setInterval(load,8000);return()=>clearInterval(t)},[]);
 
-  const high=threats.filter(x=>['high','critical'].includes(x.severity)).length;
+  const high=incidents.filter(x=>['high','critical'].includes(x.severity)&&(x.status==='open'||x.status==='acknowledged')).length;
   const openIncidents=incidents.filter(x=>x.status==='open'||x.status==='acknowledged').length;
   const linkedThreat=selected?threats.find(t=>t.id===selected.threat_id):null;
   function handleStatusChange(){load();}
 
-  return <main><header><div className="brand"><Shield/><div><b>SENTINELMESH</b><small>CYBER THREAT OPERATIONS</small></div></div><button onClick={load}><RefreshCw size={16}/> Refresh</button></header><section className="hero"><div><span className="eyebrow">SECURITY OPERATIONS CENTER</span><h1>Threat monitoring<br/><em>at a glance.</em></h1><p>Simulated event ingestion, rule-based detection and incident triage.</p></div><div className="heroicon"><Shield size={72}/><span>DEFENSIVE MONITORING</span></div></section>
+  return <main><header><div className="brand"><Shield/><div><b>SENTINELMESH</b><small>CYBER THREAT OPERATIONS</small></div></div><div style={{display:'flex',gap:10}}><a href="/health.html" style={{textDecoration:'none'}}><button><HeartPulse size={16}/> Service Health</button></a><button onClick={load}><RefreshCw size={16}/> Refresh</button></div></header><section className="hero"><div><span className="eyebrow">SECURITY OPERATIONS CENTER</span><h1>Threat monitoring<br/><em>at a glance.</em></h1><p>Simulated event ingestion, rule-based detection and incident triage.</p></div><div className="heroicon"><Shield size={72}/><span>DEFENSIVE MONITORING</span></div></section>
   <div className="metrics"><Metric icon={<Activity/>}label="Events ingested"value={logs.length}/><Metric icon={<AlertTriangle/>}label="Threat signals"value={threats.length}/><Metric icon={<Radio/>}label="High / critical"value={high}/><Metric icon={<Shield/>}label="Unresolved incidents"value={openIncidents}/></div>
   <section className="panel simulate"><div><span className="eyebrow">SAFE TEST INPUT</span><h2>Generate a synthetic event</h2><p>Send a failed-login event into the pipeline. Repeat five times from one IP to exercise the brute-force rule.</p></div><div className="form"><input value={ip} onChange={e=>setIp(e.target.value)} aria-label="Source IP"/><button onClick={sample}>Send test event</button></div></section>
   {notice&&<p className="notice">{notice}</p>}
-  <div className="columns">
-    <section className="panel"><PanelTitle title="Recent threat signals" subtitle="Grouped by source IP — click to expand"/><ThreatRows rows={threats} empty="No threat signals yet."/></section>
-    <section className="panel"><PanelTitle title="Incident queue" subtitle="Grouped by attack campaign — click to expand"/><IncidentRows rows={incidents} onStatusChange={handleStatusChange} onSelect={setSelected}/></section>
-  </div>
+  <section className="panel"><PanelTitle title="Recent threat signals" subtitle="Grouped by source IP — click to expand"/><ThreatRows rows={threats} empty="No threat signals yet."/></section>
+  <section className="panel"><PanelTitle title="Incident queue" subtitle="Grouped by attack campaign — click to expand"/><IncidentRows rows={incidents} onStatusChange={handleStatusChange} onSelect={setSelected}/></section>
   <section className="panel"><PanelTitle title="Recent security events" subtitle="Grouped by event type — click to expand"/><EventRows rows={logs} empty="No events received yet."/></section>
   <footer>SentinelMesh · Educational prototype · Synthetic data only · {busy?'Refreshing…':'Auto-refresh every 8 seconds'}</footer>
   {selected&&<IncidentModal incident={incidents.find(x=>x.id===selected.id)||selected} threat={linkedThreat} onClose={()=>setSelected(null)} onStatusChange={handleStatusChange}/>}
